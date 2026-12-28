@@ -40,6 +40,40 @@ test('scripts, tagged templates and parameters preserve values, delimiters and c
   assert.deepEqual((await db.query('select count(*) from "Order"')).rows, [{ count: 1 }]);
 });
 
+test('integer sums keep their width in comparisons, grouped filters and index rollups', async (t) => {
+  const db = await fixture(t);
+  await db.exec(`
+    CREATE TABLE incidents (device INT, cost INT, units SMALLINT);
+    INSERT INTO incidents VALUES (1,3,1),(1,4,1),(2,NULL,NULL),(3,6,2)`);
+  const sql = `SELECT device, sum(cost) AS amount, sum(units) AS total
+    FROM incidents GROUP BY device HAVING sum(cost) > 6 ORDER BY device`;
+  for (const indexed of [false, true]) {
+    if (indexed) await db.query('CREATE AGGREGATING INDEX totals ON incidents(device,sum(cost),sum(units))');
+    const result = await db.query(sql);
+    assert.deepEqual(result.rows, [{ device: 1, amount: 7, total: 2 }]);
+    assert.deepEqual(
+      result.columns.map((c) => c.type),
+      ['int', 'bigint', 'bigint'],
+    );
+    assert.deepEqual(result.statistics.indexes, indexed ? ['totals'] : []);
+    assert.deepEqual((await db.query('SELECT sum(cost) > 6 AS ok FROM incidents')).rows, [{ ok: true }]);
+  }
+});
+
+test('integer sums widen before addition and preserve nulls as the window moves', async (t) => {
+  const db = await fixture(t);
+  await db.exec(`
+    CREATE TABLE readings (id INT, n INT);
+    INSERT INTO readings VALUES (1,2147483647),(2,2147483647),(3,NULL),(4,NULL),(5,-2)`);
+  const result = await db.query(`SELECT sum(n) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)
+    AS amount FROM readings ORDER BY id`);
+  assert.deepEqual(
+    result.rows.map((row) => row.amount),
+    [2147483647, 4294967294, 2147483647, null, -2],
+  );
+  assert.deepEqual((await db.query('SELECT sum(DISTINCT n) > 0 AS ok FROM readings')).rows, [{ ok: true }]);
+});
+
 test('wide integer sums and decimal casts stay exact before and after materialization', async (t) => {
   const db = await fixture(t);
   await db.exec(`

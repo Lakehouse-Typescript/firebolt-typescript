@@ -1,5 +1,5 @@
 import { DataFrame, DataType, SessionContext, type Row } from 'datafusion-typescript';
-import { vectorValues } from 'datafusion-typescript/arrow';
+import { castVector, vectorValues } from 'datafusion-typescript/arrow';
 import { Engine, ViewTable, signature } from 'datafusion-typescript/engine';
 import { type Catalog, type Database, typeName } from './catalog.js';
 import { registerFunctions, dialect } from './dialect.js';
@@ -20,16 +20,31 @@ export function context(database: string) {
     },
   });
   registerFunctions(ctx, database);
-  // Firebolt accumulates BIGINT in NUMERIC(38,0). Widen before the first addition.
+  // Planning can coerce an expression more than once. Keep INT distinguishable
+  // from BIGINT until execution so only BIGINT sums widen to NUMERIC(38,0).
   const aggregate = ctx.state.functions.aggregate;
   const sum = aggregate.get('sum')!;
+  const narrow = (types: readonly DataType[]) =>
+    types.length === 1 && ['Int8', 'Int16', 'Int32'].includes(types[0].kind);
   aggregate.add({
     ...sum,
     signature: signature.signature(signature.sig.userDefined),
-    coerceTypes: (types) =>
-      types.length === 1 && types[0].kind === 'Int64'
-        ? [DataType.Decimal128(28, 0)]
-        : signature.coerceArguments(sum, types),
+    coerceTypes(types) {
+      if (narrow(types)) return [types[0]];
+      if (types.length === 1 && types[0].kind === 'Int64') return [DataType.Decimal128(28, 0)];
+      return signature.coerceArguments(sum, types);
+    },
+    returnType: (types) => (narrow(types) ? DataType.Int64 : sum.returnType(types)),
+    create(args) {
+      const acc = sum.create(args);
+      if (!narrow(args.argTypes)) return acc;
+      // Partial states are already BIGINT. Only incoming and outgoing rows need widening.
+      const update = acc.update.bind(acc);
+      const retract = acc.retract?.bind(acc);
+      acc.update = ([v], groups, n) => update([castVector(v, DataType.Int64)], groups, n);
+      if (retract) acc.retract = ([v], groups, n) => retract([castVector(v, DataType.Int64)], groups, n);
+      return acc;
+    },
   });
 
   return ctx;
