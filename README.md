@@ -2,7 +2,7 @@
 
 Run Firebolt-style analytical queries in TypeScript. Use primary indexes to narrow scans and aggregating indexes to reuse grouped results. Query the same engine through the library, CLI, HTTP or PostgreSQL wire protocol.
 
-Node.js 22.18+ · [Features](FEATURES.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.18+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/firebolt-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/firebolt-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 

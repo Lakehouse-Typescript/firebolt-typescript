@@ -2,6 +2,14 @@
   "name": "firebolt-typescript",
   "version": "0.1.0",
   "description": "Run Firebolt-style analytics in Node.js with primary and aggregating indexes, snapshot transactions, SQL and HTTP.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/firebolt-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/firebolt-typescript#readme",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/firebolt-typescript/issues"
+  },
   "type": "module",
   "license": "Apache-2.0",
   "keywords": [
