@@ -1,0 +1,64 @@
+{
+  "name": "firebolt-typescript",
+  "version": "0.1.0",
+  "description": "Run Firebolt-style analytics in Node.js with primary and aggregating indexes, snapshot transactions, SQL and HTTP.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "keywords": [
+    "firebolt",
+    "typescript",
+    "olap",
+    "sql",
+    "analytics"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "firebolt-ts": "./dist/cli.js",
+    "firebolt-typescript": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "FEATURES.md",
+    "GUIDE.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:reference": "npm run build && node scripts/reference.mjs",
+    "test:package": "npm run build && node scripts/package.mjs",
+    "format:check": "prettier --check src test examples scripts",
+    "start": "node dist/cli.js --server",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "datafusion-typescript": ">=0.1.0",
+    "postgres-protocol": ">=0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": ">=22",
+    "typescript": ">=5.9",
+    "prettier": ">=3",
+    "firebolt-sdk": ">=1.14",
+    "pg": ">=8"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "printWidth": 110,
+    "trailingComma": "all"
+  }
+}
