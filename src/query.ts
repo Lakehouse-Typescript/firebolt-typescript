@@ -7,7 +7,7 @@ import { information } from './information.js';
 import { provider } from './storage.js';
 import { rewrite } from './aggregate.js';
 import { files } from './files.js';
-import { fail, result, safeValue, type QueryStatistics, type QueryResult } from './types.js';
+import { fail, result, type QueryStatistics, type QueryResult } from './types.js';
 import { identifier, matching, quote, render, split, tokenize, type Token } from './sql.js';
 
 export function context(database: string) {
@@ -21,7 +21,7 @@ export function context(database: string) {
   });
   registerFunctions(ctx, database);
   // Planning can coerce an expression more than once. Keep INT distinguishable
-  // from BIGINT until execution so only BIGINT sums widen to NUMERIC(38,0).
+  // until execution and widen signed and unsigned 64-bit inputs before summing.
   const aggregate = ctx.state.functions.aggregate;
   const sum = aggregate.get('sum')!;
   const narrow = (types: readonly DataType[]) =>
@@ -31,7 +31,8 @@ export function context(database: string) {
     signature: signature.signature(signature.sig.userDefined),
     coerceTypes(types) {
       if (narrow(types)) return [types[0]];
-      if (types.length === 1 && types[0].kind === 'Int64') return [DataType.Decimal128(28, 0)];
+      if (types.length === 1 && (types[0].kind === 'Int64' || types[0].kind === 'UInt64'))
+        return [DataType.Decimal128(28, 0)];
       return signature.coerceArguments(sum, types);
     },
     returnType: (types) => (narrow(types) ? DataType.Int64 : sum.returnType(types)),
@@ -154,6 +155,44 @@ function label(tokens: Token[], name: string): string {
   return name;
 }
 
+function integer(value: unknown) {
+  if (typeof value !== 'bigint') return value;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : value;
+}
+
+// Build conversions once per schema. vectorValues creates fresh objects and
+// arrays, so normalizing nested values here leaves the Arrow buffers untouched.
+function conversion(type: DataType): ((value: unknown) => unknown) | undefined {
+  if (type.kind === 'Dictionary') return conversion(type.value);
+  if (type.kind === 'Int64' || type.kind === 'UInt64') return integer;
+  if ('precision' in type && type.precision === 38 && type.scale === 0)
+    return (v) => integer(typeof v === 'string' ? BigInt(v) : v);
+  if (type.kind === 'Timestamp')
+    return (v) => (typeof v === 'string' ? v.replace('T', ' ').replace(/Z$/, '+00') : v);
+  if ('item' in type) {
+    const convert = conversion(type.item.type);
+    if (convert)
+      return (v) => {
+        if (Array.isArray(v)) for (let i = 0; i < v.length; i++) v[i] = convert(v[i]);
+        return v;
+      };
+  }
+  if (type.kind === 'Struct') {
+    const fields = type.fields.flatMap(({ name, type }) => {
+      const convert = conversion(type);
+      return convert ? [{ name, convert }] : [];
+    });
+    if (fields.length)
+      return (v) => {
+        const row = v as Row | null;
+        if (row) for (const { name, convert } of fields) row[name] = convert(row[name]);
+        return row;
+      };
+  }
+  return undefined;
+}
+
 export async function* selectBatches(
   ctx: SessionContext,
   db: Database,
@@ -205,6 +244,7 @@ export async function* selectBatches(
       type = 'int';
     return { name, type, nullable: f.nullable };
   });
+  const conversions = frame.schema.fields.map((f) => conversion(f.type));
   let emitted = false;
   // EXPLAIN must stay at the root of the logical plan. Apply its limit while reading.
   const limited = maxRows === undefined || command === 'EXPLAIN' ? frame : frame.limit(maxRows);
@@ -212,24 +252,21 @@ export async function* selectBatches(
   for await (const batch of limited.batches({ signal })) {
     if (!remaining) break;
     if (!batch.numRows) continue;
-    const rows: Row[] = [];
+    const rows = new Array<Row>(Math.min(batch.numRows, remaining));
     emitted = true;
     const values = batch.columns.map((v) => vectorValues(v, { integers: 'bigint', dates: 'string' }));
-    for (let i = 0; i < Math.min(batch.numRows, remaining); i++) {
-      rows.push(
-        Object.fromEntries(
-          out.columns.map(({ name, type }, j) => {
-            const raw = values[j][i];
-            const v = type === 'numeric(38, 0)' && typeof raw === 'string' ? BigInt(raw) : raw;
-            return [
-              name,
-              typeof v === 'string' && type.startsWith('timestamp')
-                ? v.replace('T', ' ').replace(/Z$/, '+00')
-                : safeValue(v),
-            ];
-          }),
-        ),
-      );
+    for (let i = 0; i < rows.length; i++) {
+      const row: Row = {};
+      for (let j = 0; j < out.columns.length; j++) {
+        const { name } = out.columns[j];
+        const convert = conversions[j];
+        const raw = values[j][i];
+        const value = convert ? convert(raw) : raw;
+        if (name === '__proto__')
+          Object.defineProperty(row, name, { value, enumerable: true, writable: true, configurable: true });
+        else row[name] = value;
+      }
+      rows[i] = row;
     }
     remaining -= rows.length;
     yield { ...out, rows, statistics: { ...stats, indexes: [...stats.indexes] } };

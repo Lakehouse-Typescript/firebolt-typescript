@@ -51,6 +51,27 @@ test('HTTP parameters support repeated and reordered names, UTF-8 and exact bigi
   assert.ok(statistics.elapsed >= 0 && statistics.rows_read >= 0);
 });
 
+test('structs preserve field names, exact IDs and nulls in the SDK, streams and TSV', async (t) => {
+  const { post, connect } = await fixture(t);
+  const sql = `SELECT named_struct('bigint',9007199254740993,'price','18.120'::NUMERIC(12,3),
+    'missing',NULL::TEXT,'lines',[named_struct('qty',2),NULL]) AS receipt`;
+  const expected = { bigint: '9007199254740993', price: '18.120', missing: null, lines: [{ qty: 2 }, null] };
+  const conn = await connect();
+  t.after(() => conn.destroy());
+  const { data } = await (await conn.execute(sql)).fetchResult();
+  assert.deepEqual(JSON.parse(JSON.stringify(data)), [[expected]]);
+  const response = await post(sql, { output_format: 'JSONLines_Compact' });
+  const [start, batch, finish] = (await response.text())
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.match(start.result_columns[0].type, /^struct\(`bigint` bigint, `price` numeric\(12, 3\),/);
+  assert.deepEqual(batch.data, [[expected]]);
+  assert.equal(finish.message_type, 'FINISH_SUCCESSFULLY');
+  const tsv = await (await post(sql)).text();
+  assert.deepEqual(JSON.parse(tsv.split('\n')[2]), expected);
+});
+
 test('official SDK executes DDL, parameters, normalized results and a streamed query', async (t) => {
   const { connect } = await fixture(t);
   const conn = await connect();

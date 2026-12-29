@@ -97,19 +97,23 @@ function isRead(sql: string): boolean {
 }
 
 function wireType(type: string, streaming: boolean): string {
-  return streaming
-    ? type.replace(/\bint\b/g, 'integer')
-    : type
-        .replace(/\bbigint\b/g, 'long')
-        .replace(/\breal\b/g, 'float')
-        .replace(/\bdouble precision\b/g, 'double')
-        .replace(/\bnumeric\b/g, 'Decimal');
+  // The SDK quotes struct field names with backticks. Translate just type tokens.
+  const names: Record<string, string> = streaming
+    ? { int: 'integer' }
+    : { bigint: 'long', real: 'float', 'double precision': 'double', numeric: 'Decimal' };
+  return type.replace(/"(?:""|[^"])*"|\b(?:int|bigint|real|double precision|numeric)\b/g, (token) =>
+    token.startsWith('"')
+      ? '`' + token.slice(1, -1).replaceAll('""', '"').replaceAll('`', '``') + '`'
+      : (names[token] ?? token),
+  );
 }
 
 function wireValue(value: unknown, type: string): unknown {
   if (value == null) return null;
   if (Array.isArray(value)) return value.map((item) => wireValue(item, type.slice(6, -1)));
   if (value instanceof Uint8Array) return '\\x' + Buffer.from(value).toString('hex');
+  if (typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wireValue(v, '')]));
   if (typeof value === 'bigint' || type === 'bigint' || type.startsWith('numeric')) return String(value);
   if (typeof value === 'number' && !Number.isFinite(value))
     return Number.isNaN(value) ? 'nan' : value < 0 ? '-inf' : 'inf';
@@ -122,6 +126,7 @@ function field(value: unknown): string {
   if (Array.isArray(value)) {
     const items = value.map((item) => {
       if (item == null) return 'NULL';
+      if (typeof item === 'object' && !Array.isArray(item)) item = JSON.stringify(item);
       if (typeof item === 'string' && (/^(null)?$/i.test(item) || /[,{}"\\\s]/.test(item))) {
         return JSON.stringify(item);
       }
@@ -129,7 +134,7 @@ function field(value: unknown): string {
     });
     return '{' + items.join(',') + '}';
   }
-  return String(value)
+  return (typeof value === 'object' ? JSON.stringify(value) : String(value))
     .replaceAll('\\', '\\\\')
     .replaceAll('\t', '\\t')
     .replaceAll('\n', '\\n')

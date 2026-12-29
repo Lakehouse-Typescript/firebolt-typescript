@@ -200,6 +200,56 @@ test('relative store paths stay anchored even when the host changes working dire
   }
 });
 
+test('Parquet structs retain nested types through CTAS, COPY and reopening', async (t) => {
+  const dir = await directory(t);
+  const path = join(dir, 'receipts.parquet');
+  const ctx = new SessionContext();
+  try {
+    const source = await ctx.sql(`
+      SELECT named_struct('order ID', 9007199254740993, 'price', '18.120'::DECIMAL(12,3),
+        'external', CAST('18446744073709551615' AS BIGINT UNSIGNED),
+        'missing', NULL::VARCHAR, 'lines', [named_struct('qty', 2,
+          'at', TIMESTAMP '2025-06-01 10:01:02.123456'), NULL]) AS receipt`);
+    await source.writeParquet(path);
+  } finally {
+    await ctx.close();
+  }
+  const receipt = {
+    'order ID': 9007199254740993n,
+    price: '18.120',
+    external: 18446744073709551615n,
+    missing: null,
+    lines: [{ qty: 2, at: '2025-06-01 10:01:02.123456' }, null],
+  };
+  const store = await Firebolt.open(dir);
+  try {
+    const direct = await store.query('SELECT * FROM READ_PARQUET(?)', [path]);
+    assert.deepEqual(direct.rows, [{ receipt }]);
+    assert.match(direct.columns[0].type, /^struct\("order ID" bigint,/);
+    const raw = await store.query(
+      'SELECT SUM(receipt.external) AS total FROM READ_PARQUET(?) CROSS JOIN generate_series(1,2) g(x)',
+      [path],
+    );
+    assert.deepEqual(raw.rows, [{ total: 2n * receipt.external }]);
+    await store.query('CREATE TABLE events AS SELECT * FROM READ_PARQUET(?)', [path]);
+    await store.query('COPY INTO events FROM ? WITH (TYPE=PARQUET)', [path]);
+  } finally {
+    await store.close();
+  }
+  const db = await Firebolt.open(dir);
+  t.after(() => db.close());
+  assert.deepEqual((await db.query('SELECT * FROM events')).rows, [{ receipt }, { receipt }]);
+  const key = await db.query('SELECT receipt.external AS id FROM events LIMIT 1');
+  assert.equal(key.columns[0].type, 'numeric(38, 0)');
+  assert.deepEqual(key.rows, [{ id: receipt.external }]);
+  const grouped = await db.query(
+    'SELECT receipt."order ID" AS id, SUM(receipt.price) AS total, SUM(receipt.external) AS wide FROM events GROUP BY 1',
+  );
+  assert.deepEqual(grouped.rows, [{ id: 9007199254740993n, total: '36.240', wide: 2n * receipt.external }]);
+  const alias = await db.query('SELECT receipt AS "__proto__" FROM events LIMIT 1');
+  assert.deepEqual(alias.rows, [{ ['__proto__']: receipt }]);
+});
+
 test('CSV, JSON Lines and Parquet support direct scans, CTAS and atomic COPY', async (t) => {
   const dir = await directory(t);
   const csv = join(dir, "sales'23.csv"),

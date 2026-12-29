@@ -66,6 +66,36 @@ test('pg receives typed scalars, exact numbers, arrays, binary inputs and NULL',
   ]);
 });
 
+test('pg reports unsigned 64-bit identifiers as exact NUMERIC values', async (t) => {
+  const { connect } = await setup(t);
+  const client = await connect();
+  const result = await client.query("SELECT CAST('18446744073709551615' AS BIGINT UNSIGNED) AS id");
+  assert.equal(result.fields[0].dataTypeID, 1700);
+  assert.deepEqual(result.rows, [{ id: '18446744073709551615' }]);
+});
+
+test('pg receives structs and arrays of structs as JSONB with exact values', async (t) => {
+  const { connect } = await setup(t);
+  const client = await connect();
+  await client.query(
+    'CREATE TABLE orders (receipt STRUCT(id BIGINT, price NUMERIC(12,3), tags ARRAY(TEXT)))',
+  );
+  await client.query(`INSERT INTO orders VALUES
+    (named_struct('id', 9007199254740993, 'price', '18.120'::NUMERIC(12,3), 'tags', ['a,"b"',NULL])), (NULL)`);
+  const result = await client.query(
+    'SELECT receipt, [receipt, NULL] AS receipts FROM orders ORDER BY receipt IS NULL',
+  );
+  const receipt = { id: '9007199254740993', price: '18.120', tags: ['a,"b"', null] };
+  assert.deepEqual(
+    result.fields.map((f) => f.dataTypeID),
+    [3802, 3807],
+  );
+  assert.deepEqual(result.rows, [
+    { receipt, receipts: [receipt, null] },
+    { receipt: null, receipts: [null, null] },
+  ]);
+});
+
 test('pg uses independent sessions and recovers from failed transactions', async (t) => {
   const { connect, db } = await setup(t);
   await db.exec('CREATE DATABASE shop');

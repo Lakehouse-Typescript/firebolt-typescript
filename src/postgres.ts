@@ -10,7 +10,7 @@ import {
 } from 'postgres-protocol';
 import type { Firebolt, Connection } from './database.js';
 import { render, tokenize } from './sql.js';
-import { FireboltError, type QueryResult, type Parameters } from './types.js';
+import { FireboltError, json, type QueryResult, type Parameters } from './types.js';
 
 export interface PostgresOptions extends Pick<
   PostgresProtocolServerOptions,
@@ -34,6 +34,8 @@ const types = new Map<string, [number, number, number]>([
   ['timestamptz', [1184, 8, 1185]],
   ['interval', [1186, 16, 1187]],
   ['numeric', [1700, -1, 1231]],
+  // Anonymous Arrow structs have no registered PostgreSQL composite type.
+  ['struct', [3802, -1, 3807]],
 ]);
 
 function column({ name, type }: { name: string; type: string }) {
@@ -60,6 +62,7 @@ function text(value: unknown): string {
       '}'
     );
   if (value instanceof Uint8Array) return '\\x' + Buffer.from(value).toString('hex');
+  if (value && typeof value === 'object') return json(value);
   if (typeof value === 'boolean') return value ? 't' : 'f';
   return String(value);
 }

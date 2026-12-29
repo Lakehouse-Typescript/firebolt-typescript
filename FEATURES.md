@@ -48,11 +48,21 @@ The local `information_schema.columns.is_in_partition_expr` field identifies sou
 | SQL | Embedded value |
 | --- | --- |
 | Integer and BIGINT | Safe integers as numbers, larger integers as bigint |
-| NUMERIC | Exact strings with scale. NUMERIC(38,0), including widened sums of BIGINT, uses the integer representation |
+| NUMERIC | Exact strings with scale. NUMERIC(38,0) uses the integer representation for widened sums of BIGINT and unsigned 64-bit imports |
 | REAL and DOUBLE PRECISION | Number |
 | DATE, TIMESTAMP and TIMESTAMPTZ | ISO date text or timestamp text with a space separator. The session uses UTC |
 | BOOLEAN, TEXT and BYTEA | Boolean, string and Uint8Array |
 | ARRAY and NULL | Nested arrays and null |
+| STRUCT | Objects with named fields, including nested structs and arrays |
+
+Parquet imports keep nested fields queryable. For example, a receipt with an order ID and a decimal price can be grouped directly.
+
+```sql
+CREATE TABLE events AS SELECT * FROM READ_PARQUET('receipts.parquet');
+SELECT receipt."order ID" AS id, SUM(receipt.price) AS total FROM events GROUP BY 1;
+```
+
+Use `STRUCT(id BIGINT, price NUMERIC(12,3))` to declare a column explicitly. PostgreSQL clients receive structs as JSONB and arrays of structs as JSONB[]. HTTP JSON responses carry the same objects. Both interfaces encode integers outside JavaScript’s safe range as strings inside objects.
 
 Repeated result names receive suffixes such as `id_2` and `id_3`. Explicit aliases make stable object keys.
 

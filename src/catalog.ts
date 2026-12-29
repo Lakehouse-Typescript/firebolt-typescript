@@ -64,6 +64,8 @@ export function exists(db: Database, name: string) {
 
 export function typeName(t: DataType): string {
   switch (t.kind) {
+    case 'Struct':
+      return 'struct(' + t.fields.map((f) => quote(f.name) + ' ' + typeName(f.type)).join(', ') + ')';
     case 'List':
     case 'FixedSizeList':
     case 'LargeList':
@@ -78,8 +80,10 @@ export function typeName(t: DataType): string {
       return 'int';
     case 'Int64':
     case 'UInt32':
-    case 'UInt64':
       return 'bigint';
+    case 'UInt64':
+      // Match widened integer sums so the full unsigned range survives a signed SQL schema.
+      return 'numeric(38, 0)';
     case 'Date32':
     case 'Date64':
       return 'date';
@@ -112,13 +116,32 @@ export function typeName(t: DataType): string {
 }
 
 export function ddlType(t: DataType): string {
+  if (t.kind === 'Struct')
+    return 'STRUCT(' + t.fields.map((f) => quote(f.name) + ' ' + ddlType(f.type)).join(', ') + ')';
+  if ('item' in t) return 'ARRAY(' + ddlType(t.item.type) + ')';
   return typeName(t)
     .toUpperCase()
     .replace(/\bINT\b/g, 'INTEGER');
 }
 
 function columnType(c: Cursor): string {
+  let type = baseType(c);
+  while (c.eat('[', ']')) type += '[]';
+  return type;
+}
+
+function baseType(c: Cursor): string {
   const k = c.next().key;
+  if (k === 'STRUCT') {
+    const fields = split(c.group()).map((field) => {
+      const inner = new Cursor(field);
+      const name = inner.id();
+      const type = columnType(inner);
+      inner.end();
+      return quote(name) + ' ' + type;
+    });
+    return 'STRUCT(' + fields.join(', ') + ')';
+  }
   if (k === 'ARRAY') {
     const inner = new Cursor(c.group());
     const type = columnType(inner);
@@ -178,8 +201,7 @@ function columnType(c: Cursor): string {
 export function column(ts: Token[]): string {
   const c = new Cursor(ts),
     name = c.id();
-  let type = columnType(c);
-  while (c.eat('[', ']')) type += '[]';
+  const type = columnType(c);
   const suffix: Token[] = [];
   while (!c.done) {
     if (c.eat('UNIQUE')) continue;
@@ -272,6 +294,9 @@ export function defaultExpression(def: Definition, i: number) {
 }
 
 export function engineType(t: DataType): string {
+  // Keep the field names from Parquet and spell nested arrays in the engine's dialect.
+  if (t.kind === 'Struct')
+    return 'STRUCT(' + t.fields.map((f) => quote(f.name) + ' ' + engineType(f.type)).join(', ') + ')';
   return 'item' in t ? engineType(t.item.type) + '[]' : ddlType(t);
 }
 

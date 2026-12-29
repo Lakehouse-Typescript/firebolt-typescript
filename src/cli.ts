@@ -21,7 +21,10 @@ const help = `Usage: firebolt-ts [options]
   -v, --version           Show the package version
 
 Pipe SQL through standard input or start an interactive shell.
-End interactive statements with a semicolon and type .quit to exit.`;
+End interactive statements with a semicolon and type .quit to exit.
+
+Example:
+  firebolt-ts -c "SELECT 1 AS id" --json`;
 
 function port(value: string) {
   if (!/^\d+$/.test(value) || Number(value) > 65535) throw new Error('Expected a port from 0 to 65535');
@@ -177,6 +180,8 @@ async function main() {
 }
 
 main().catch((error) => {
-  report(error);
+  if (error?.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
+    console.error(error.message.split('. To specify a positional argument')[0] + '\nRun firebolt-ts --help for usage.');
+  } else report(error);
   process.exitCode = 1;
 });

@@ -1,12 +1,12 @@
-# Firebolt TypeScript — Embedded SQL analytics for Node.js
+# Firebolt TypeScript
 
-Run Firebolt-style analytical queries in TypeScript. Use primary indexes to narrow scans and aggregating indexes to reuse grouped results. Query the same engine through the library, CLI, HTTP or PostgreSQL wire protocol.
+Run Firebolt-style SQL in Node.js from TypeScript, the CLI, HTTP or a PostgreSQL client. Primary indexes narrow the scan. Aggregating indexes let the engine reuse totals it has already calculated.
 
 Node.js 22.18+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/firebolt-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/firebolt-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
-Build from this checkout and total two sales by region.
+From the repository root, build the CLI and add two sales to the `west` region. The aggregating index stores the sum for each region.
 
 ```sh
 npm ci
@@ -18,7 +18,7 @@ node dist/cli.js --json -c "
   SELECT region, SUM(amount) AS total FROM sales GROUP BY region;"
 ```
 
-The query returns `[{"region":"west","total":20}]`. Pass `--data-dir ./data` to keep tables between runs.
+The CLI prints `[{"region":"west","total":20}]` for sales of 12 and 8. Add `--data-dir ./data` to keep the table between runs.
 
 ## Explore the engine
 

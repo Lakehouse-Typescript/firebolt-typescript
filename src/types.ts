@@ -48,12 +48,6 @@ export function result(command: string, affectedRows = 0): QueryResult {
   };
 }
 
-export function safeValue(value: unknown): unknown {
-  if (typeof value === 'bigint' && Number.isSafeInteger(Number(value))) return Number(value);
-  if (Array.isArray(value)) return value.map(safeValue);
-  return value;
-}
-
 export function json(value: unknown): string {
   return JSON.stringify(value, (_, v) =>
     typeof v === 'bigint'
