@@ -7,7 +7,10 @@ import type { Firebolt } from './database.js';
 import { tokenize } from './sql.js';
 import { FireboltError, json } from './types.js';
 
-const help = `Usage: firebolt-ts [options]
+const invokedName = process.argv[1]?.split(/[\\/]/).pop();
+const cliName = invokedName === 'firebolt-typescript' ? invokedName : 'firebolt-ts';
+
+const help = `Usage: ${cliName} [options]
 
   -c, --command SQL       Execute SQL text
   -f, --file PATH         Read a SQL file, or - for standard input
@@ -24,7 +27,7 @@ Pipe SQL through standard input or start an interactive shell.
 End interactive statements with a semicolon and type .quit to exit.
 
 Example:
-  firebolt-ts -c "SELECT 1 AS id" --json`;
+  ${cliName} -c "SELECT 1 AS id" --json`;
 
 function port(value: string) {
   if (!/^\d+$/.test(value) || Number(value) > 65535) throw new Error('Expected a port from 0 to 65535');
@@ -181,7 +184,7 @@ async function main() {
 
 main().catch((error) => {
   if (error?.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
-    console.error(error.message.split('. To specify a positional argument')[0] + '\nRun firebolt-ts --help for usage.');
+    console.error(error.message.split('. To specify a positional argument')[0] + `\nRun ${cliName} --help for usage.`);
   } else report(error);
   process.exitCode = 1;
 });
