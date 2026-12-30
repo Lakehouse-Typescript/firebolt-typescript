@@ -116,3 +116,31 @@ test('pg uses independent sessions and recovers from failed transactions', async
   await assert.rejects(first.query("SELECT * FROM READ_CSV('sample.csv')"), { code: '42501' });
   assert.deepEqual((await first.query('SELECT current_database() AS db')).rows, [{ db: 'shop' }]);
 });
+
+test('index casts preserve fractional literal types and values in exact groups and rollups', async (t) => {
+  const { connect } = await setup(t);
+  const client = await connect();
+  await client.query(`
+    CREATE TABLE due (ccy TEXT, day DATE, amount BIGINT);
+    INSERT INTO due VALUES ('USD','2028-02-29',31),('USD','2028-03-31',70),('JPY','2028-02-29',0)`);
+  const queries = [
+    'SELECT ccy, SUM(amount) / 100.0 AS dollars FROM due GROUP BY ccy ORDER BY ccy',
+    'SELECT ccy, SUM(amount) * 0.01 AS dollars FROM due GROUP BY ccy, day ORDER BY ccy, day',
+    'SELECT SUM(amount) AS cents, SUM(amount) / 100.0 AS dollars FROM due',
+  ];
+  const reference = [];
+  for (const sql of queries) reference.push(await client.query(sql));
+  await client.query('CREATE AGGREGATING INDEX daily ON due (ccy, day, SUM(amount))');
+  for (const [i, sql] of queries.entries()) {
+    const actual = await client.query(sql);
+    assert.equal(actual.fields.at(-1).dataTypeID, 701, sql);
+    assert.deepEqual(
+      actual.fields.map((f) => f.dataTypeID),
+      reference[i].fields.map((f) => f.dataTypeID),
+    );
+    assert.deepEqual(actual.rows, reference[i].rows);
+  }
+  const cast = await client.query('SELECT SUM(amount) / 100.0::numeric(8,2) AS dollars FROM due');
+  assert.equal(cast.fields[0].dataTypeID, 1700);
+  assert.equal(Number(cast.rows[0].dollars), 1.01);
+});

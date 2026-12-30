@@ -175,14 +175,12 @@ export async function buildIndex(
 function merge(index: AggregateIndex, expr: Expr, sql: string, exact: boolean): string {
   const field = index.measures.get(sql);
   if (!field || expr.k !== 'function') return unsupported();
+  // An exact group has one stored row, including its final type and nulls.
+  if (exact) return field;
+  // Counts of distinct values in different groups can overlap.
+  if (expr.distinct) return unsupported();
   const fn = aggregate(expr);
   const type = index.data.schema.field(field)!.type;
-  if (expr.distinct || (fn === 'avg' && exact)) {
-    // Each output group sees exactly one partial result. Distinct counts of
-    // separate groups could overlap, so never add their cardinalities.
-    if (!exact) return unsupported();
-    return expr.distinct ? 'coalesce(max(' + field + '),0)' : 'max(' + field + ')';
-  }
   if (fn === 'count') return 'CAST(coalesce(sum(' + field + '),0) AS BIGINT)';
   if (fn === 'avg') {
     if (type.kind !== 'Float64') return unsupported();
@@ -276,8 +274,14 @@ function rollup(query: Query, index: AggregateIndex): string | undefined {
   if (!usedMeasure && !groups.length) return;
   let sql = 'SELECT ' + projection.join(',') + ' FROM ' + quote('@' + index.name);
   if (body.where) sql += ' WHERE ' + translate(body.where, false);
-  if (groups.length) sql += ' GROUP BY ' + groups.join(',');
-  if (body.having) sql += ' HAVING ' + translate(body.having, true);
+  if (exact) {
+    // Each stored row already represents a complete group. HAVING filters those
+    // rows directly, even when the projection omits a grouping key.
+    if (body.having) sql += (body.where ? ' AND ' : ' WHERE ') + translate(body.having, true);
+  } else {
+    if (groups.length) sql += ' GROUP BY ' + groups.join(',');
+    if (body.having) sql += ' HAVING ' + translate(body.having, true);
+  }
   if (query.orderBy) {
     const order = query.orderBy.map(({ expr, asc, nullsFirst, fill }) => {
       if (fill) return unsupported();

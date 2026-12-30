@@ -29,7 +29,7 @@ Use `CREATE TABLE` for fact tables. Legacy `CREATE FACT TABLE` and `CREATE DIMEN
 
 The default block size is 8,192 rows. Use powers of two from 128 through 8,192 in `WITH (index_granularity=128)`. Bounds cover integer, floating-point, text, boolean and date keys. The SQL engine rechecks each filter on candidate rows.
 
-Aggregating indexes support grouping expressions and `SUM`, `COUNT`, `AVG`, `MIN`, `MAX` and exact-group `COUNT(DISTINCT …)`. The planner uses stored groups for compatible single-table queries. Joins, windows, finer-grained filters and overlapping distinct counts use the base table. Writes rebuild the affected table’s indexes before the new snapshot becomes visible. Drop secondary and aggregating indexes before dropping the table.
+Aggregating indexes support grouping expressions and `SUM`, `COUNT`, `AVG`, `MIN`, `MAX` and exact-group `COUNT(DISTINCT …)`. The planner uses stored groups for compatible single-table queries. A report grouped by every index dimension reads each stored total directly and applies `HAVING` to whole groups. A coarser report combines the stored totals. Both paths preserve the query’s fractional literal types, including through PostgreSQL. Joins, windows, finer-grained filters and overlapping distinct counts use the base table. Writes rebuild the affected table’s indexes before the new snapshot becomes visible. Drop secondary and aggregating indexes before dropping the table.
 
 Inspect `result.statistics.indexes` for the selected indexes, `rowsRead` for rows visited in the local store or materialized groups, and `elapsed` for seconds. A plan from `EXPLAIN` identifies an aggregating index by its name prefixed with `@`.
 

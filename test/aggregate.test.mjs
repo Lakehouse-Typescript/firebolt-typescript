@@ -119,3 +119,44 @@ test('index expressions are deterministic and implicit counts survive an empty i
     { city_name: 'rome', doubled: null, n: 1 },
   ]);
 });
+
+test('exact date groups read stored measures directly and filter whole groups', async (t) => {
+  const db = await Firebolt.open();
+  t.after(() => db.close());
+  await db.exec(`
+    CREATE TABLE due (ccy TEXT, day DATE, loan INT, amount BIGINT);
+    INSERT INTO due VALUES
+      ('USD', '2028-02-29', 1, 9007199254740993),
+      ('USD', '2028-02-29', 1, 9223372036854775807),
+      ('USD', '2028-03-31', 2, 20),
+      ('JPY', '2028-02-29', 3, 0),
+      (NULL, '2028-02-29', NULL, NULL)
+  `);
+  const queries = [
+    `SELECT ccy, day, SUM(amount) AS total, COUNT(*) AS n, COUNT(DISTINCT loan) AS loans,
+      COUNT(amount) AS billed, AVG(amount) AS mean, MIN(amount) AS lo, MAX(amount) AS hi
+      FROM due GROUP BY day, ccy ORDER BY 1, 2`,
+    `SELECT d.ccy, d.day, SUM(d.amount) AS total FROM due AS d
+      WHERE d.ccy = 'USD' OR d.ccy = 'JPY'
+      GROUP BY 1, 2 HAVING COUNT(*) > 1 OR SUM(d.amount) = 0
+      ORDER BY total DESC LIMIT 1 OFFSET 1`,
+    `SELECT COUNT(DISTINCT loan) AS loans FROM due GROUP BY ccy, day
+      HAVING COUNT(amount) = 0 OR SUM(amount) = 20 ORDER BY day, ccy`,
+    `SELECT SUM(amount) AS total FROM due WHERE ccy='XXX' GROUP BY day, ccy`,
+  ];
+  const reference = [];
+  for (const sql of queries) reference.push(await db.query(sql));
+  await db.exec(`CREATE AGGREGATING INDEX daily ON due
+    (ccy, day, SUM(amount), COUNT(DISTINCT loan), AVG(amount), MIN(amount), MAX(amount))`);
+  for (const [i, sql] of queries.entries()) {
+    const actual = await db.query(sql);
+    assert.deepEqual(actual.statistics.indexes, ['daily']);
+    assert.deepEqual(actual.rows, reference[i].rows, sql);
+    assert.deepEqual(actual.columns, reference[i].columns, sql);
+    const plan = await db.query('EXPLAIN ' + sql);
+    assert.doesNotMatch(plan.rows.find((r) => r.plan_type === 'physical_plan').plan, /AggregateExec/);
+  }
+  const coarser = await db.query('SELECT ccy, SUM(amount) AS total FROM due GROUP BY ccy');
+  assert.equal(coarser.rows.find((r) => r.ccy === 'USD').total, 9232379236109516820n);
+  assert.deepEqual(coarser.statistics.indexes, ['daily']);
+});

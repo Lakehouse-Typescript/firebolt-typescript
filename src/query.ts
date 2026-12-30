@@ -56,9 +56,12 @@ export async function readFrame(
   sql: string,
   signal: AbortSignal,
   renamed?: Map<string, string | number>,
+  source: Token[] = tokenize(sql),
 ) {
   const decimal = ctx.get('sql_parser.parse_float_as_decimal');
-  if (tokenize(sql).some((t) => t.key === 'NUMERIC' || t.key === 'DECIMAL'))
+  // Generated DECIMAL casts in a rollup preserve SUM width. Only the submitted
+  // SQL decides how to parse the user's fractional literals.
+  if (source.some((t) => t.key === 'NUMERIC' || t.key === 'DECIMAL'))
     ctx.set('sql_parser.parse_float_as_decimal', true);
   try {
     const engine = new Engine(ctx.state);
@@ -221,7 +224,7 @@ export async function* selectBatches(
     }
   }
   const renamed = new Map<string, string | number>();
-  const frame = await readFrame(ctx, sql, signal, renamed);
+  const frame = await readFrame(ctx, sql, signal, renamed, ts);
   const expressions = items(ts);
   const names = new Set<string>();
   out.columns = frame.schema.fields.map((f, i) => {
