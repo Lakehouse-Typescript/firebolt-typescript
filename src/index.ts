@@ -14,5 +14,5 @@ export {
   type QueryStatistics,
   type Parameters,
 } from './types.js';
-export { startHttpServer, type HttpOptions } from './http.js';
-export { startPostgresServer, type PostgresOptions } from './postgres.js';
+export { startHttpServer, type HttpOptions, type HttpServer } from './http.js';
+export { startPostgresServer, type PostgresOptions, type PostgresServer } from './postgres.js';

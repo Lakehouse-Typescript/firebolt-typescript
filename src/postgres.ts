@@ -178,3 +178,5 @@ export async function startPostgresServer(db: Firebolt, options: PostgresOptions
   }
   return { port: address.port, close: () => server.close() };
 }
+
+export type PostgresServer = Awaited<ReturnType<typeof startPostgresServer>>;

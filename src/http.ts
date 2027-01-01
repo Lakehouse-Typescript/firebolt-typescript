@@ -408,3 +408,5 @@ export async function startHttpServer(db: Firebolt, options: HttpOptions = {}) {
     close: () => (closing ??= shutdown()),
   };
 }
+
+export type HttpServer = Awaited<ReturnType<typeof startHttpServer>>;

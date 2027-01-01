@@ -2,7 +2,7 @@
 
 Run Firebolt-style SQL in Node.js from TypeScript, the CLI, HTTP or a PostgreSQL client. Primary indexes narrow the scan. Aggregating indexes let the engine reuse totals it has already calculated.
 
-Node.js 22.18+ · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/firebolt-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/firebolt-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.18+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/firebolt-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/firebolt-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
@@ -32,3 +32,15 @@ The CLI prints `[{"region":"west","total":20}]` for sales of 12 and 8. Add `--da
 After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `firebolt-ts`.
 
 Run `node dist/cli.js -c "SELECT 12 + 8 AS west" --json` to check the expected total of `20` independently of the index. Use the same output format to compare results in a script.
+
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `firebolt-ts` CLI.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+"$app/node_modules/.bin/firebolt-ts" --version
+```
