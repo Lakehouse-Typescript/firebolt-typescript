@@ -33,9 +33,24 @@ After `npm run build`, use `node dist/cli.js --help` for options or `node dist/c
 
 Run `node dist/cli.js -c "SELECT 12 + 8 AS west" --json` to check the expected total of `20` independently of the index. Use the same output format to compare results in a script.
 
+## Run the example locally
+
+From the repository root, run `npm run demo` after installing dependencies to try the [local example](examples/indexes.mjs). Compare the rows read before and after the index. Both reports total 49,950,000.
+
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `firebolt-ts` CLI.
+### Run the local CLI
+
+After `npm install` and `npm run build` in the repository root, use these commands to see the options and version for `firebolt-ts`.
+
+```sh
+npm run --silent cli -- --help
+npm run --silent cli -- --version
+```
+
+### Test the npm archive
+
+Pack the checkout and install the archive in a temporary project. The final command prints the version of `firebolt-ts` from that project.
 
 ```sh
 npm install

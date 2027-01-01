@@ -1,6 +1,8 @@
 # Firebolt SQL queries and client connections
 
-[Quick start](README.md#quick-start) · [Stream a query](#stream-a-query) · [Load local files](#load-local-files) · [Server connections](#connect-over-http-or-postgresql) · [Development](#development)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Features](FEATURES.md)
+
+[Stream a query](#stream-a-query) · [Load local files](#load-local-files) · [Server connections](#connect-over-http-or-postgresql) · [Development](#development)
 
 ## Use the library
 

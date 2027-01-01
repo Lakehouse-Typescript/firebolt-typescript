@@ -1,5 +1,9 @@
 # Firebolt TypeScript features
 
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Guide](GUIDE.md)
+
+[SQL and storage](#sql-and-storage) · [Choosing an index](#choosing-an-index) · [SQL values and functions](#sql-values-and-functions) · [Runtime scope](#runtime-scope)
+
 This package implements a local subset of Firebolt SQL for development, analytics and integration tests. DataFusion TypeScript provides SQL planning, vector operations and file codecs. The Firebolt layer manages the dialect, tables, indexes, transactions, persistence and client connections.
 
 ## SQL and storage

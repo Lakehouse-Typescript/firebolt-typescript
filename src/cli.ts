@@ -21,7 +21,7 @@ const help = `Usage: ${cliName} [options]
       --port PORT         HTTP port (default 3473, 0 for an available port)
       --pg-port PORT      Also serve PostgreSQL (0 for an available port)
   -h, --help              Show this help
-  -v, --version           Show the package version
+  -v, --version           Print the installed version
 
 Pipe SQL through standard input or start an interactive shell.
 End interactive statements with a semicolon and type .quit to exit.
