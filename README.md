@@ -1,4 +1,4 @@
-# Firebolt TypeScript
+# Firebolt TypeScript - SQL analytics with primary and aggregating indexes
 
 Run Firebolt-style SQL in Node.js from TypeScript, the CLI, HTTP or a PostgreSQL client. Primary indexes narrow the scan. Aggregating indexes let the engine reuse totals it has already calculated.
 
